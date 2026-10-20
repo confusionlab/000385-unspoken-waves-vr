@@ -41,3 +41,20 @@ test('complete original performance is packaged and fully decodes', () => {
   const errors = execFileSync('ffmpeg', ['-v','error','-i',path,'-f','null','-'], { encoding: 'utf8', stdio: ['ignore','pipe','pipe'] });
   assert.equal(errors, '');
 });
+
+test('all 310 original page meshes retain disconnected geometry and local UVs', () => {
+  const manifest = JSON.parse(read('public/geometry/pages.json'));
+  const binary = read('public/geometry/pages.bin');
+  assert.equal(manifest.pageCount, 310);
+  assert.equal(manifest.vertexCount, 37392);
+  assert.equal(manifest.triangleCount, 61662);
+  assert.equal(createHash('sha256').update(binary).digest('hex'), manifest.sha256);
+  const data = new DataView(binary.buffer, binary.byteOffset, binary.byteLength);
+  for (const page of manifest.pages) {
+    assert.ok(page.vertexCount >= page.sourceVertices, `${page.name} retains its original vertices`);
+    for (let i = page.firstIndex; i < page.firstIndex + page.indexCount; i++) {
+      const vertex = data.getUint32(manifest.index.offset+i*4,true);
+      assert.ok(vertex >= page.firstVertex && vertex < page.firstVertex+page.vertexCount, `${page.name} is not welded to another sheet`);
+    }
+  }
+});

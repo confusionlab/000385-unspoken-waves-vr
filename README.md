@@ -2,7 +2,7 @@
 
 An immersive WebXR interpretation of Kiha Ahn's **Unspoken Waves**, built from the original Project Manager project **000180 — Unspoken Waves**. Project Manager UUID: `84D8F5AD-480F-4FB4-B18A-4FD80D629F23`.
 
-The ocean uses the actual Blender **Ocean Displace** noise field and original handwritten-paper scan. Music is **The Swan**, performed by **Jinyoung and Alex**, taken from the project's complete 161-second recording.
+The ocean contains **310 original, separate Blender paper meshes** with their authored curls, overlapping placement, and per-page UVs. It uses the actual **Ocean Displace** noise field and original paper scans. Music is **The Swan**, performed by **Jinyoung and Alex**, taken from the project's complete 161-second recording.
 
 Live: https://unspoken-waves-vr.vercel.app
 
@@ -19,11 +19,13 @@ For immersive VR, open the deployed **HTTPS** URL in a WebXR-capable headset bro
 
 ## Rendering
 
-Three.js + WebGL 2. Primary rays intersect an animated displacement field; secondary rays calculate terrain reflections and soft shadows. Each XR eye uses its own world origin and asymmetric projection. The default paper material is matte; **Ink & silver** exposes stronger reflections. A small procedural lighthouse recalls the original scene.
+Three.js + WebGL 2. The 310 source meshes retain 37,392 vertices and 61,662 triangles. Pages remain disconnected; their geometry is batched for GPU access without welding them together. A triangle BVH is refitted as the actual page vertices move. Primary rays, direct-light shadow rays, and one-bounce reflection rays intersect these triangles, so overlapping sheets cast shadows on the sheets below. Texture coordinates come from each original sheet, rather than world-space tiling. Both original handwriting scans and the blank paper scan are included.
 
-This is real-time ray marching with one reflection bounce, **not Blender Cycles path tracing or hardware ray tracing**. The noise is sampled from Blender's own legacy Clouds evaluator into a 128³ R8 texture, then interpolated, enlarged 2.5× for human scale, and smoothly wrapped. It preserves the source noise basis and displacement parameters, with finite sampling and a new continuous animation rather than identical film frames. See [source notes](docs/source-notes.md).
+Each XR eye uses its own world origin and asymmetric projection. The screen camera follows the original Blender camera's horizontal viewpoint and downward angle. The default paper material is matte; **Ink & silver** exposes stronger reflections.
 
-Balanced rendering automatically reduces desktop resolution when frames are slow. A lower ray budget and framebuffer scale are used in XR. Physical headset performance and controller behavior still require a device test.
+This is real-time triangle ray tracing, **not full Blender Cycles path tracing or hardware ray tracing**. The noise is sampled from Blender's legacy Clouds evaluator into a 128³ R8 volume and interpolated on the CPU. Source displacement directions, strength, and midlevel are preserved at 2.5× human scale. Base sheet tessellation is used rather than offline subdivision level 2. See [source notes](docs/source-notes.md).
+
+The moving geometry/BVH updates at up to 24 Hz while the view follows the display or XR frame loop. Balanced rendering adapts desktop resolution; high detail adds soft-shadow/contact rays; headset/light mode retains traced direct shadows with fewer secondary rays. Physical headset performance and controllers still require a device test.
 
 ## Verify
 
@@ -32,9 +34,9 @@ npm test        # Requires ffprobe and ffmpeg for complete soundtrack validation
 npm run build   # TypeScript + production bundle
 ```
 
-Asset tests verify the original noise fingerprint, wrap continuity, and the complete soundtrack duration/decoding. Browser verification covers rendering, entry, pause/resume, mute, controls, and mobile layout. No headset session is claimed as tested.
+Tests verify the original noise fingerprint, wrap continuity, complete soundtrack, disconnected page topology, pause behavior, and moving BVH intersections against an independent brute-force triangle raycaster. Browser verification covers rendering, entry, pause/resume, mute, controls, and mobile layout. No headset session is claimed as tested.
 
-## Re-export original noise
+## Re-export original assets
 
 ```sh
 /Applications/Blender/Blender.app/Contents/MacOS/Blender \
@@ -44,4 +46,4 @@ ffmpeg -i artifacts/source/original-handwriting.png -vf scale=2048:-1 \
   -c:v libwebp -quality 86 -frames:v 1 public/textures/handwriting.webp
 ```
 
-The export script reads the scene without modifying it. The full packed scan remains in ignored `artifacts/source`; browser assets and provenance are tracked. Original music and handwriting remain the property of their respective creators.
+Run `scripts/export-pages.py` with the same Blender command to export the original page geometry and packed paper scans. The export scripts read the scene without modifying it. The full packed scan remains in ignored `artifacts/source`; browser assets and provenance are tracked. Original music and handwriting remain the property of their respective creators.

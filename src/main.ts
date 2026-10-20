@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { BVHShaderGLSL } from 'three-mesh-bvh';
+import { PaperGeometry, type PaperManifest } from './paper-geometry';
 import vertexShader from './waves.vert.glsl?raw';
 import fragmentShader from './waves.frag.glsl?raw';
 import './style.css';
@@ -38,24 +40,27 @@ let disposed = false;
 let xrSession: XRSession | null = null;
 const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(59, innerWidth / innerHeight, 0.05, 200);
-camera.position.set(0, 2.1, 4);
+const camera = new THREE.PerspectiveCamera(39, innerWidth / innerHeight, 0.05, 200);
+camera.position.set(0, 1.6, 4);
 const rig = new THREE.Group();
 rig.add(camera);
 scene.add(rig);
 camera.rotation.order = 'YXZ';
-camera.rotation.set(-0.12, 0.05, 0);
-let yaw = 0.05;
-let pitch = -0.12;
+camera.rotation.set(-0.209368, 0, 0);
+let yaw = 0;
+let pitch = -0.209368;
 
 const uniforms = {
-  uNoise: { value: null as THREE.Data3DTexture | null },
   uPaper: { value: null as THREE.Texture | null },
+  uPointList: { value: null as THREE.Texture | null },
+  uBlank: { value: null as THREE.Texture | null },
+  uPages: { value: null as PaperGeometry['uniform'] | null },
+  uNormals: { value: null as THREE.Texture | null },
+  uUVs: { value: null as THREE.Texture | null },
+  uStyles: { value: null as THREE.Texture | null },
   uCameraWorld: { value: new THREE.Matrix4() },
-  uTime: { value: 0 },
   uSwell: { value: 1 },
   uSurface: { value: 0 },
-  uSteps: { value: 120 },
   uShadowSteps: { value: 28 },
   uXR: { value: 0 },
   uIntro: { value: 1 },
@@ -101,7 +106,6 @@ function setQuality() {
   const ratio = quality === 'high' ? 1.6 : quality === 'low' ? 0.8 : 1.15;
   if (!xr) { adaptiveRatio = Math.min(devicePixelRatio, ratio); renderer.setPixelRatio(adaptiveRatio); }
   slowFrames = 0;
-  uniforms.uSteps.value = quality === 'high' ? 176 : quality === 'low' ? 88 : 120;
   uniforms.uShadowSteps.value = quality === 'high' ? 44 : quality === 'low' ? 18 : 28;
 }
 function reset() {
@@ -113,7 +117,7 @@ function reset() {
   drift = 1;
   uniforms.uSurface.value = 0;
   $<HTMLSelectElement>('surface').value = 'paper';
-  yaw = 0.05; pitch = -0.12;
+  yaw = 0; pitch = -0.209368;
 }
 
 begin.addEventListener('click', () => {
@@ -222,13 +226,12 @@ vrButton.addEventListener('click', async () => {
     renderer.xr.setReferenceSpaceType('local-floor');
     renderer.xr.setFramebufferScaleFactor(0.8);
     renderer.xr.setFoveation(1);
-    rig.position.set(0, 0.5, 4);
+    rig.position.set(0, 0, 4);
     camera.position.set(0, 0, 0);
     camera.rotation.set(0, 0, 0);
     await renderer.xr.setSession(session);
     document.body.classList.add('xr-active');
     uniforms.uXR.value = 1;
-    uniforms.uSteps.value = 88;
     uniforms.uShadowSteps.value = 18;
     message('');
   } catch (error) {
@@ -245,7 +248,7 @@ function endXR() {
   xrSession = null;
   document.body.classList.remove('xr-active');
   rig.position.set(0, 0, 0);
-  camera.position.set(0, 2.1, 4);
+  camera.position.set(0, 1.6, 4);
   camera.rotation.set(pitch, yaw, 0);
   uniforms.uXR.value = 0;
   hiddenPaused = document.hidden;
@@ -270,28 +273,34 @@ async function init() {
       console.error('Wave shader compile failed', _gl.getShaderInfoLog(vertex), _gl.getShaderInfoLog(fragment));
       message('The wave renderer could not compile on this device.');
     };
-    const [response, paper] = await Promise.all([
+    const [response, paper, pointList, blank, manifestResponse, pagesResponse] = await Promise.all([
       fetch('/textures/ocean-displace-128.bin'),
       new THREE.TextureLoader().loadAsync('/textures/handwriting.webp'),
+      new THREE.TextureLoader().loadAsync('/textures/point-list.webp'),
+      new THREE.TextureLoader().loadAsync('/textures/blank.webp'),
+      fetch('/geometry/pages.json'),
+      fetch('/geometry/pages.bin'),
     ]);
     if (!response.ok) throw new Error('Original wave data could not load');
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (bytes.byteLength !== 128 ** 3) throw new Error('Original wave data is incomplete');
-    const noise = new THREE.Data3DTexture(bytes, 128, 128, 128);
-    noise.format = THREE.RedFormat;
-    noise.type = THREE.UnsignedByteType;
-    noise.minFilter = noise.magFilter = THREE.LinearFilter;
-    noise.wrapS = noise.wrapT = noise.wrapR = THREE.RepeatWrapping;
-    noise.unpackAlignment = 1;
-    noise.needsUpdate = true;
     // The shader performs its own color response and output conversion.
     paper.colorSpace = THREE.NoColorSpace;
     paper.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    uniforms.uNoise.value = noise;
     uniforms.uPaper.value = paper;
+    uniforms.uPointList.value = pointList;
+    uniforms.uBlank.value = blank;
+    if (!manifestResponse.ok || !pagesResponse.ok) throw new Error('Original paper meshes could not load');
+    const manifest = await manifestResponse.json() as PaperManifest;
+    const pages = new PaperGeometry(manifest, await pagesResponse.arrayBuffer(), bytes);
+    uniforms.uPages.value = pages.uniform;
+    uniforms.uNormals.value = pages.normalTexture;
+    uniforms.uUVs.value = pages.uvTexture;
+    uniforms.uStyles.value = pages.styleTexture;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0], 3));
-    const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false });
+    const bvhGLSL = BVHShaderGLSL.common_functions + BVHShaderGLSL.bvh_struct_definitions + BVHShaderGLSL.bvh_ray_functions;
+    const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader: fragmentShader.replace('/* BVH_FUNCTIONS */', bvhGLSL), uniforms, glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false });
     const screen = new THREE.Mesh(geometry, material);
     screen.frustumCulled = false;
     screen.onBeforeRender = (_renderer, _scene, eyeCamera) => {
@@ -319,7 +328,7 @@ async function init() {
       const delta = Math.min(rawDelta, 0.25);
       lastTime = time;
       if (!hiddenPaused && playing && (!prefersReducedMotion || started)) waveTime += delta * drift;
-      uniforms.uTime.value = waveTime;
+      pages.update(waveTime, uniforms.uSwell.value);
       uniforms.uIntro.value = THREE.MathUtils.damp(uniforms.uIntro.value, started ? 0 : 1, 2, delta);
       if (!renderer.xr.isPresenting) {
         camera.rotation.y = THREE.MathUtils.damp(camera.rotation.y, yaw, 9, delta);
@@ -327,7 +336,7 @@ async function init() {
       }
       renderer.render(scene, camera);
       lastFrameMs = rawDelta * 1000;
-      if (!renderer.xr.isPresenting && rawDelta > 0.045 && frameCount > 8) slowFrames++;
+      if (!document.hidden && !renderer.xr.isPresenting && rawDelta > 0.045 && rawDelta < 0.5 && frameCount > 30) slowFrames++;
       else slowFrames = Math.max(0, slowFrames - 1);
       if (slowFrames > 12 && adaptiveRatio > 0.55) {
         adaptiveRatio = Math.max(0.55, adaptiveRatio * 0.8);
@@ -335,16 +344,17 @@ async function init() {
         slowFrames = 0;
       }
       frameCount++;
+      if (frameCount % 20 === 0) canvas.dataset.diagnostics = JSON.stringify({pages:manifest.pageCount,triangles:manifest.triangleCount,geometryUpdates:pages.updates,updateMs:pages.updateMs,frameMs:lastFrameMs,ratio:adaptiveRatio,time:waveTime,playing,audioTime:audio.currentTime,audioDuration:audio.duration,audioPaused:audio.paused});
     });
     // Read-only diagnostics for browser QA; no simulated capability claims.
     Object.defineProperty(window, '__waves', { value: {
-      get state() { return { ready, started, playing, muted, waveTime, drift, swell: uniforms.uSwell.value, surface: uniforms.uSurface.value, xrSupported, xrPresenting: renderer.xr.isPresenting, frameCount, lastFrameMs, audioTime: audio.currentTime, audioPaused: audio.paused, audioReadyState: audio.readyState, audioDuration: audio.duration, volume: audio.volume, noiseBytes: bytes.byteLength, renderSize: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(), camera: camera.position.toArray() }; },
+      get state() { return { ready, started, playing, muted, waveTime, drift, swell: uniforms.uSwell.value, surface: uniforms.uSurface.value, xrSupported, xrPresenting: renderer.xr.isPresenting, frameCount, lastFrameMs, audioTime: audio.currentTime, audioPaused: audio.paused, audioReadyState: audio.readyState, audioDuration: audio.duration, volume: audio.volume, noiseBytes: bytes.byteLength, pageCount: manifest.pageCount, vertices: manifest.vertexCount, triangles: manifest.triangleCount, geometryUpdates: pages.updates, geometryUpdateMs: pages.updateMs, renderSize: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(), camera: camera.position.toArray() }; },
     }, configurable: true });
     addEventListener('pagehide', (event: PageTransitionEvent) => {
       if (event.persisted || disposed) return;
       disposed = true;
       audio.pause(); renderer.setAnimationLoop(null);
-      geometry.dispose(); material.dispose(); noise.dispose(); paper.dispose(); renderer.dispose();
+      geometry.dispose(); material.dispose(); paper.dispose(); pointList.dispose(); blank.dispose(); pages.dispose(); renderer.dispose();
     }, { once: true });
     await checkXR();
   } catch (error) {
