@@ -21,10 +21,18 @@ The `Main` scene's `Ocean Floor` collection contains **310 separate meshes**, in
 
 Coordinates are rotated around the vertical axis to match the horizontal heading of the original `Camera.002_B`, uniformly scaled 2.5×, and translated to the stationary viewer. The original downward camera angle is retained on screen; in VR the headset controls orientation. The original renderer's subdivision level 2 is omitted to keep the moving triangle count practical.
 
-Each sheet uses its original UV coordinates with the two original handwriting scans, selected per page, or the original blank scan. The source's Object Info Random material selection is represented by a stable per-page hash; Blender's internal random seed is not reproduced. Original UV holes/alpha masks are respected in primary and shadow intersections.
+Each sheet uses its original UV coordinates with the two original handwriting scans, selected per page, or the original blank scan. The source's Object Info Random material selection is represented by a stable per-page hash; Blender's internal random seed is not reproduced. Original UV holes/alpha masks are respected by both the visible material and its custom depth material.
 
-A refitted `three-mesh-bvh` triangle acceleration structure tracks the animated page vertices. The shader intersects the actual triangles for primary visibility, direct-light shadows between overlapping sheets, and one reflection bounce. High detail adds a second light sample and contact-occlusion ray. Headset/light mode retains triangle-traced direct shadows while omitting secondary reflection/contact rays. Dynamic position, normal, and BVH bound textures reuse their allocations; indices and UVs remain static.
+## Efficient raster renderer and soft lighting
 
-This replaces the first version's continuous heightfield and world-space texture tiling. The procedural lighthouse from that version has been removed. The paper scene uses warm directional light and a dark background, informed by a fresh Cycles reference render of the actual Blender `Main` scene. Global illumination and film camera cuts remain browser adaptations rather than an identical Cycles render.
+The runtime triangle ray tracer has been replaced with standard Three.js rasterization. No CPU vertex deformation, BVH refitting, ray traversal, or texture repacking happens during animation. The original sampled Blender noise is read in a GPU vertex shader; the same shader displacement is applied in the custom depth material, keeping dynamic shadows attached to their sheets.
+
+A warm directional light uses variance shadow mapping (VSM) with a blurred penumbra. Hemisphere and ambient fill soften the dark underside of overlapping sheets. `scripts/bake-ao.mjs` bakes 24 cosine-weighted local samples per original vertex at a 0.75-world-unit radius. This static AO is applied to ambient illumination, while direct-light occlusion comes from the moving shadow map. Static AO is an approximation as sheets animate, rather than a dynamically recomputed solution.
+
+`three-mesh-bvh` is used only by this offline bake and remains a development dependency; no runtime BVH is created or bundled. The AO manifest records the source-geometry hash and baked-data hash. The original geometry and source noise hashes are unchanged.
+
+High detail now defaults to full resolution up to 2× device pixel ratio, native MSAA, alpha-to-coverage for paper silhouettes, and up to 16× anisotropic texture filtering. A 2048² soft shadow map updates at most 30 Hz; GPU deformation and headset view tracking follow the display frame loop. Explicit quality choices control resolution/shadow-map size and are never silently reduced. XR uses the native framebuffer scale.
+
+The original individual paper shapes, placements, UVs, source noise field, and full music performance are retained. The procedural lighthouse from the first version remains removed. Warm light and the dark background follow the original Blender paper scene; the lighting is a real-time approximation rather than Cycles global illumination.
 
 WebXR uses Three.js's per-eye cameras and each eye's actual projection matrix, with a stationary viewer rig. Session availability is detected, permission/session errors have an on-screen fallback, and background/session visibility pauses audio and motion.

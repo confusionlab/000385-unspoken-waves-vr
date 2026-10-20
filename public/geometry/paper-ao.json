@@ -1,0 +1,10 @@
+{
+  "vertexCount": 37392,
+  "samples": 24,
+  "radius": 0.75,
+  "format": "Float32 per original vertex",
+  "sourceGeometry": "c35c92b320fff814d02650d4fb6b5877597d2365be792c92aba567874bb4f848",
+  "sha256": "c155c94f885b8c515537fd45534fd1cbba7335a8cd7840cd3101a367a285bfdb",
+  "minimum": 0.2800000011920929,
+  "maximum": 1
+}

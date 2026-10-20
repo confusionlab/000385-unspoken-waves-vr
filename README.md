@@ -19,13 +19,15 @@ For immersive VR, open the deployed **HTTPS** URL in a WebXR-capable headset bro
 
 ## Rendering
 
-Three.js + WebGL 2. The 310 source meshes retain 37,392 vertices and 61,662 triangles. Pages remain disconnected; their geometry is batched for GPU access without welding them together. A triangle BVH is refitted as the actual page vertices move. Primary rays, direct-light shadow rays, and one-bounce reflection rays intersect these triangles, so overlapping sheets cast shadows on the sheets below. Texture coordinates come from each original sheet, rather than world-space tiling. Both original handwriting scans and the blank paper scan are included.
+Three.js + WebGL 2, with conventional rasterized meshes. The 310 original sheets retain 37,392 vertices and 61,662 triangles, batched into one visible mesh draw per eye without welding pages together. Their noise displacement and surface-normal correction run on the GPU every display frame. The animation loop never rewrites geometry or rebuilds an acceleration structure.
 
-Each XR eye uses its own world origin and asymmetric projection. The screen camera follows the original Blender camera's horizontal viewpoint and downward angle. The default paper material is matte; **Ink & silver** exposes stronger reflections.
+Lighting combines a warm directional key, hemisphere/ambient fill, **VSM soft shadow maps**, and **baked per-vertex ambient occlusion**. The 24-sample AO bake is generated offline from the original overlapping sheets and loaded as a 146 KiB attribute. It approximates local ambient shading at the rest pose; the dynamic shadow map follows the current GPU-displaced geometry at up to 30 Hz. Visible and shadow materials share the same displacement uniforms and scan alpha cutouts.
 
-This is real-time triangle ray tracing, **not full Blender Cycles path tracing or hardware ray tracing**. The noise is sampled from Blender's legacy Clouds evaluator into a 128³ R8 volume and interpolated on the CPU. Source displacement directions, strength, and midlevel are preserved at 2.5× human scale. Base sheet tessellation is used rather than offline subdivision level 2. See [source notes](docs/source-notes.md).
+The page scans use sRGB color, mipmaps, and up to 16× anisotropic filtering. Native MSAA and alpha-to-coverage keep geometry and paper holes smooth. **High detail is the default**, with up to 2× pixel ratio and a 2048² blurred shadow map. Balanced uses up to 1.5×/1536²; Headset/light uses up to 1×/1024² on screen. Quality stays at the selected setting; automatic resolution reduction has been removed. Immersive XR uses the native framebuffer scale and foveation.
 
-The moving geometry/BVH updates at up to 24 Hz while the view follows the display or XR frame loop. Balanced rendering adapts desktop resolution; high detail adds soft-shadow/contact rays; headset/light mode retains traced direct shadows with fewer secondary rays. Physical headset performance and controllers still require a device test.
+No runtime ray tracing, BVH refits, screen-space AO, or multipass screen compositor is used. `three-mesh-bvh` is a development dependency used only by the offline AO bake and does not enter the application bundle. The **Ink & silver** option changes the material's roughness and metalness; the default paper remains matte.
+
+Each XR eye uses Three.js's standard tracked camera. The screen camera retains the original Blender viewpoint. The original sampled Clouds noise, displacement directions/strength/midlevel, individual sheet geometry, UVs, and 2.5× human scale remain intact. Base tessellation is used rather than offline subdivision level 2. See [source notes](docs/source-notes.md). Physical headset performance and controllers still require a device test.
 
 ## Verify
 
@@ -34,7 +36,7 @@ npm test        # Requires ffprobe and ffmpeg for complete soundtrack validation
 npm run build   # TypeScript + production bundle
 ```
 
-Tests verify the original noise fingerprint, wrap continuity, complete soundtrack, disconnected page topology, pause behavior, and moving BVH intersections against an independent brute-force triangle raycaster. Browser verification covers rendering, entry, pause/resume, mute, controls, and mobile layout. No headset session is claimed as tested.
+Tests verify the original noise fingerprint, wrap continuity, complete soundtrack, disconnected page topology, baked AO integrity, zero CPU vertex rewrites during animation, and shared displacement/cutout uniforms between visible and shadow shaders. Browser verification covers rendering, entry, pause/resume, mute, controls, and mobile layout. No headset session is claimed as tested.
 
 ## Re-export original assets
 
@@ -46,4 +48,4 @@ ffmpeg -i artifacts/source/original-handwriting.png -vf scale=2048:-1 \
   -c:v libwebp -quality 86 -frames:v 1 public/textures/handwriting.webp
 ```
 
-Run `scripts/export-pages.py` with the same Blender command to export the original page geometry and packed paper scans. The export scripts read the scene without modifying it. The full packed scan remains in ignored `artifacts/source`; browser assets and provenance are tracked. Original music and handwriting remain the property of their respective creators.
+Run `scripts/export-pages.py` with the same Blender command to export the original page geometry and packed paper scans. After exporting geometry, run `npm run bake:ao` to regenerate ambient occlusion. The export scripts read the scene without modifying it. The full packed scan remains in ignored `artifacts/source`; browser assets and provenance are tracked. Original music and handwriting remain the property of their respective creators.

@@ -58,3 +58,16 @@ test('all 310 original page meshes retain disconnected geometry and local UVs', 
     }
   }
 });
+
+test('baked ambient occlusion matches the original mesh and contains usable soft shading',()=>{
+  const metadata=JSON.parse(read('public/geometry/paper-ao.json'));
+  const source=JSON.parse(read('public/geometry/pages.json'));
+  const bytes=read('public/geometry/paper-ao.bin');
+  assert.equal(metadata.sourceGeometry,source.sha256);
+  assert.equal(bytes.length,source.vertexCount*4);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),metadata.sha256);
+  const values=new Float32Array(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+  for(const ao of values)assert.ok(Number.isFinite(ao)&&ao>=0.27&&ao<=1);
+  assert.ok(Math.min(...values)<0.6);
+  assert.ok(Math.max(...values)>0.95);
+});
