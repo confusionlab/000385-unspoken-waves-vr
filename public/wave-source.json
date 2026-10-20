@@ -1,0 +1,70 @@
+{
+  "sourceFile": "Black_on_White_002_USE_B_(Blank)_CYCLE_X.blend",
+  "texture": "Ocean Displace",
+  "type": "CLOUDS",
+  "noiseBasis": "BLENDER_ORIGINAL",
+  "noiseType": "SOFT_NOISE",
+  "noiseScale": 4.470000267028809,
+  "noiseDepth": 3,
+  "resolution": 128,
+  "span": 32.0,
+  "format": "R8, X fastest, Blender XYZ mapped to world XZ + evolving time",
+  "periodization": "Smooth opposite-edge crossfade in final quarter of each axis",
+  "strength": 1.3566999435424805,
+  "midLevel": 0.663701057434082,
+  "worldScale": 2.5,
+  "controls": [
+    {
+      "name": "Ocean_Floor_Wave_Control",
+      "location": [
+        -9.580255508422852,
+        -1.2247357368469238,
+        0.8971675038337708
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "Ocean_Floor_Wave_Control.001",
+      "location": [
+        4.033592700958252,
+        -2.7201240062713623,
+        0.8971675038337708
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "Ocean_Floor_Wave_Control.002",
+      "location": [
+        4.033592700958252,
+        -2.7201240062713623,
+        0.8971675038337708
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "Ocean_Floor_Wave_Control.003",
+      "location": [
+        4.555484771728516,
+        0.9612241983413696,
+        0.8971675038337708
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ]
+}

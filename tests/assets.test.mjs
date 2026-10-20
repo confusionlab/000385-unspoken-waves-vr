@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+
+const root = new URL('../', import.meta.url);
+const read = path => readFileSync(new URL(path, root));
+
+test('original Blender field is complete and unchanged', () => {
+  const source = JSON.parse(read('public/wave-source.json'));
+  const field = read('public/textures/ocean-displace-128.bin');
+  assert.equal(source.noiseBasis, 'BLENDER_ORIGINAL');
+  assert.equal(source.noiseDepth, 3);
+  assert.equal(source.noiseType, 'SOFT_NOISE');
+  assert.ok(Math.abs(source.noiseScale - 4.47) < 0.00001);
+  assert.equal(field.length, source.resolution ** 3);
+  assert.equal(createHash('sha256').update(field).digest('hex'), '17531aac9ae06570d46b5752cb76cbda57112a9a04c176b90ed009cc3689093b');
+});
+
+test('wrapping the baked field does not create a visible height seam', () => {
+  const field = read('public/textures/ocean-displace-128.bin');
+  const n = 128;
+  let inside = 0, seam = 0, count = 0;
+  for (let a = 0; a < n; a += 3) for (let b = 0; b < n; b += 3) {
+    for (const stride of [1, n, n*n]) {
+      const origin = stride === 1 ? n*a+n*n*b : stride === n ? a+n*n*b : a+n*b;
+      seam += Math.abs(field[origin] - field[origin + stride*(n-1)]);
+      inside += Math.abs(field[origin + stride*63] - field[origin + stride*64]);
+      count++;
+    }
+  }
+  assert.ok(seam/count < 12, `mean seam difference: ${seam/count}/255`);
+  assert.ok(seam < inside*2, 'periodic boundary is smoother than two ordinary sample steps');
+});
+
+test('complete original performance is packaged and fully decodes', () => {
+  const path = new URL('public/audio/the-swan-jinyoung-alex.mp3', root).pathname;
+  const probe = JSON.parse(execFileSync('ffprobe', ['-v','error','-show_entries','format=duration','-of','json',path], { encoding: 'utf8' }));
+  assert.ok(Math.abs(Number(probe.format.duration) - 161.117188) < 0.1);
+  const errors = execFileSync('ffmpeg', ['-v','error','-i',path,'-f','null','-'], { encoding: 'utf8', stdio: ['ignore','pipe','pipe'] });
+  assert.equal(errors, '');
+});

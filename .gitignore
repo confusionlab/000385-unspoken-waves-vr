@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.vercel/
+.DS_Store
+artifacts/
+*.local
+.vercel
+.env*
+public/textures/original-handwriting.png
