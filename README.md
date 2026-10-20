@@ -4,6 +4,8 @@ An immersive WebXR interpretation of Kiha Ahn's **Unspoken Waves**, built from t
 
 The ocean uses the actual Blender **Ocean Displace** noise field and original handwritten-paper scan. Music is **The Swan**, performed by **Jinyoung and Alex**, taken from the project's complete 161-second recording.
 
+Live: https://unspoken-waves-vr.vercel.app
+
 ## Run
 
 ```sh

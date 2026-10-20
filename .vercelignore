@@ -2,3 +2,5 @@ node_modules
 .git
 artifacts
 public/textures/original-handwriting.png
+dist
+.env*
